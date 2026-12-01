@@ -1,0 +1,174 @@
+<?xml version="1.0"?>
+<!--
+  GRASS robot on a 2D portal (kinematic visualisation only, no inertia/collision).
+
+  World frame: x along the row of Green Researchers, y from the front into the racks, z up, floor z = 0.
+  Chain: world -> rail (fixed) -> portal_x -> portal_carriage -> portal_column (fixed) -> portal_z
+         -> lift_plate -> base_link (fixed, yaw +90 deg) -> j1 -> column -> z_joint -> arm1 -> j2 -> arm2 -> tcp
+
+  portal_x = world x of the j1 axis, portal_z = world z of the top of the lift plate (= base_link).
+  The j1 axis always lies at world y = -0.02 (0.07 m in front of the tray front edge at y = 0.05).
+
+  Robot arm: copied from grass_description/urdf/grass.urdf (original style: base cylinder r 60 mm,
+  300 mm column, carriage 80 x 80 x 30 mm, links 40 mm wide / 20 mm thick, link 2 drawn 20 mm above
+  link 1, tcp sphere), with the joint order of the real robot (R-P-R: j1, z_joint, j2), L1 = 0.260 m,
+  L2 = 0.360 m and the real limits (j1 +-120 deg, z_joint 0..0.105 m, j2 +-160 deg).
+  In base_link, j1 = j2 = 0 stretches the arm along +x; positive angles turn counter-clockwise seen
+  from above. base_link is yawed +90 deg, so the arm's "into the tray" direction (task +Y) is world +y.
+-->
+<robot name="grass_portal">
+
+  <material name="portal"><color rgba="0.55 0.74 0.95 1"/></material>
+  <material name="portal_dark"><color rgba="0.36 0.55 0.82 1"/></material>
+  <material name="robot"><color rgba="0.96 0.55 0.18 1"/></material>
+  <material name="robot_dark"><color rgba="0.78 0.36 0.08 1"/></material>
+  <material name="camera"><color rgba="0.20 0.20 0.22 1"/></material>
+
+  <link name="world"/>
+
+  <!-- ===================== portal ===================== -->
+
+  <joint name="rail_fix" type="fixed">
+    <parent link="world"/><child link="rail"/>
+  </joint>
+  <link name="rail">
+    <!-- floor rail from x = -0.6 to 5.5, centred at y = -0.45, 0.20 wide, 0.06 high -->
+    <visual>
+      <origin xyz="2.45 -0.45 0.03"/>
+      <geometry><box size="6.10 0.20 0.06"/></geometry>
+      <material name="portal_dark"/>
+    </visual>
+  </link>
+
+  <joint name="portal_x" type="prismatic">
+    <parent link="rail"/><child link="portal_carriage"/>
+    <origin xyz="0 -0.45 0.06"/><axis xyz="1 0 0"/>
+    <limit lower="-0.40" upper="5.30" effort="100" velocity="0.5"/>
+  </joint>
+  <link name="portal_carriage">
+    <!-- carriage on the rail, under the column (0.25 m to +x of the robot axis) -->
+    <visual>
+      <origin xyz="0.25 0 0.05"/>
+      <geometry><box size="0.35 0.35 0.10"/></geometry>
+      <material name="portal"/>
+    </visual>
+  </link>
+
+  <joint name="column_fix" type="fixed">
+    <parent link="portal_carriage"/><child link="portal_column"/>
+    <origin xyz="0.25 0 0.10"/>
+  </joint>
+  <link name="portal_column">
+    <visual>
+      <origin xyz="0 0 0.95"/>
+      <geometry><box size="0.12 0.12 1.90"/></geometry>
+      <material name="portal"/>
+    </visual>
+  </link>
+
+  <!-- lift_plate frame sits on the robot axis (world y = -0.02); joint value = world z of the plate top -->
+  <joint name="portal_z" type="prismatic">
+    <parent link="portal_column"/><child link="lift_plate"/>
+    <origin xyz="-0.25 0.43 -0.16"/><axis xyz="0 0 1"/>
+    <limit lower="0.30" upper="1.50" effort="100" velocity="0.3"/>
+  </joint>
+  <link name="lift_plate">
+    <!-- arm under the robot: world y from -0.50 to 0.03 -->
+    <visual>
+      <origin xyz="0 -0.215 -0.015"/>
+      <geometry><box size="0.16 0.53 0.03"/></geometry>
+      <material name="portal"/>
+    </visual>
+    <!-- cross bar to the column -->
+    <visual>
+      <origin xyz="0.13 -0.43 -0.015"/>
+      <geometry><box size="0.42 0.10 0.03"/></geometry>
+      <material name="portal"/>
+    </visual>
+    <!-- sleeve that slides on the column -->
+    <visual>
+      <origin xyz="0.25 -0.43 -0.01"/>
+      <geometry><box size="0.18 0.18 0.10"/></geometry>
+      <material name="portal_dark"/>
+    </visual>
+  </link>
+
+  <joint name="robot_mount" type="fixed">
+    <parent link="lift_plate"/><child link="base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 1.5707963"/>
+  </joint>
+
+  <!-- ===================== GRASS robot ===================== -->
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.025"/>
+      <geometry><cylinder radius="0.06" length="0.05"/></geometry>
+      <material name="robot_dark"/>
+    </visual>
+  </link>
+
+  <joint name="j1" type="revolute">
+    <parent link="base_link"/><child link="column"/>
+    <origin xyz="0 0 0.05"/><axis xyz="0 0 1"/>
+    <limit lower="-2.094395" upper="2.094395" effort="10" velocity="1.5"/>
+  </joint>
+  <link name="column">
+    <visual>
+      <origin xyz="0 0 0.15"/>
+      <geometry><cylinder radius="0.02" length="0.30"/></geometry>
+      <material name="robot"/>
+    </visual>
+  </link>
+
+  <!-- Z: the arm slides up and down the column (real travel 0..105 mm) -->
+  <joint name="z_joint" type="prismatic">
+    <parent link="column"/><child link="arm1"/>
+    <origin xyz="0 0 0.17"/><axis xyz="0 0 1"/>
+    <limit lower="0.0" upper="0.105" effort="50" velocity="0.05"/>
+  </joint>
+  <link name="arm1">
+    <visual>
+      <geometry><box size="0.08 0.08 0.03"/></geometry>
+      <material name="robot_dark"/>
+    </visual>
+    <!-- link 1: L1 = 0.26 between the j1 and j2 axes -->
+    <visual>
+      <origin xyz="0.13 0 0"/>
+      <geometry><box size="0.30 0.04 0.02"/></geometry>
+      <material name="robot"/>
+    </visual>
+    <visual>
+      <origin xyz="0.26 0 0.01"/>
+      <geometry><cylinder radius="0.025" length="0.04"/></geometry>
+      <material name="robot_dark"/>
+    </visual>
+  </link>
+
+  <joint name="j2" type="revolute">
+    <parent link="arm1"/><child link="arm2"/>
+    <origin xyz="0.26 0 0.02"/><axis xyz="0 0 1"/>
+    <limit lower="-2.792527" upper="2.792527" effort="10" velocity="1.5"/>
+  </joint>
+  <link name="arm2">
+    <!-- link 2: L2 = 0.36 between the j2 axis and the tcp, drawn 20 mm above link 1 -->
+    <visual>
+      <origin xyz="0.18 0 0"/>
+      <geometry><box size="0.40 0.04 0.02"/></geometry>
+      <material name="robot"/>
+    </visual>
+  </link>
+
+  <!-- tcp = camera point at the end of link 2; the camera looks straight down -->
+  <joint name="tcp_joint" type="fixed">
+    <parent link="arm2"/><child link="tcp"/>
+    <origin xyz="0.36 0 0"/>
+  </joint>
+  <link name="tcp">
+    <visual>
+      <geometry><sphere radius="0.018"/></geometry>
+      <material name="camera"/>
+    </visual>
+  </link>
+
+</robot>
