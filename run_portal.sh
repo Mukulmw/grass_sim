@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Start the GRASS portal visualisation (RViz2) from anywhere.
 # Usage: ./run_portal.sh [--build] [launch args]
-#   ./run_portal.sh                                   # scripted demo, loops
+#   ./run_portal.sh                                   # demo + control window (starts paused, press Play)
+#   ./run_portal.sh gui:=false                        # no control window, the demo plays right away
 #   ./run_portal.sh mode:=sliders                     # joint sliders for still images
-#   ./run_portal.sh hold_station:=3 hold_plant:=10    # demo frozen at a plant
+#   ./run_portal.sh hold_station:=3 hold_plant:=10    # skip ahead to a plant, paused
 #   ./run_portal.sh --build                           # force a rebuild first
+# In the demo, click a plant with the RViz 'Publish Point' tool to send the robot there.
 # The package is rebuilt automatically when a file in src/grass_portal_viz changed.
 set -e
 WS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

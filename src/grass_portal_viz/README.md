@@ -8,32 +8,46 @@ not touched (the arm is copied into `urdf/portal_robot.urdf`).
 ## Build and run
 
 ```bash
-cd ~/grass_sim
-source /opt/ros/humble/setup.bash          # or jazzy
-colcon build --packages-select grass_portal_viz
-source install/setup.bash
-
-ros2 launch grass_portal_viz portal_demo.launch.py                    # scripted demo, loops (~97 s)
-ros2 launch grass_portal_viz portal_demo.launch.py mode:=sliders      # joint sliders for still images
-ros2 launch grass_portal_viz portal_demo.launch.py hold_station:=3 hold_plant:=10   # demo frozen at a plant
+~/grass_sim/run_portal.sh                                  # sources ROS, rebuilds if needed, starts the demo
+~/grass_sim/run_portal.sh gui:=false                       # no control window: the demo plays right away
+~/grass_sim/run_portal.sh mode:=sliders                    # joint sliders for still images
+~/grass_sim/run_portal.sh hold_station:=3 hold_plant:=10   # skip ahead to a plant of the demo, paused
 ```
 
+or by hand: `source /opt/ros/humble/setup.bash` (or jazzy), `colcon build --packages-select grass_portal_viz`,
+`source install/setup.bash`, `ros2 launch grass_portal_viz portal_demo.launch.py [args]`.
+
 RViz: Views panel -> Overview / Front / Side (saved views). White background, TF display off.
+
+## Interaction
+
+- **Control window** ("GRASS portal demo", stays on top): Play/Pause, Next plant, Next station, Restart and a
+  speed slider (0.25x ... 4x). With the window the demo starts paused (`autostart:=true` to start playing).
+- **Click to go**: choose **Publish Point** in the RViz toolbar and click a plant (or the tray next to it). The
+  robot folds, travels, lifts, unfolds and images that plant, then stays there; click the next plant, or press
+  Play to continue the demo where it left off. Clicks on anything else are ignored.
+- The same commands without the window: `ros2 topic pub --once /portal_demo/command std_msgs/msg/String
+  "{data: next_station}"` (play, pause, toggle, next_plant, next_station, restart, speed <factor>).
 
 ## Files
 
 | File | Content |
 |---|---|
 | `urdf/portal_robot.urdf` | world -> rail -> `portal_x` -> carriage -> column -> `portal_z` -> lift plate -> robot base (yaw +90 deg) -> `j1` -> `z_joint` -> `j2` -> `tcp` |
-| `grass_portal_viz/portal_demo.py` | node `portal_demo`: scene markers, IK, demo timeline, checks |
-| `launch/portal_demo.launch.py` | robot_state_publisher + portal_demo + RViz (+ joint_state_publisher_gui in `mode:=sliders`) |
+| `grass_portal_viz/portal_demo.py` | node `portal_demo`: scene markers, IK, motion planning and playback, commands, click to go, checks |
+| `grass_portal_viz/portal_control.py` | node `portal_control`: the control window (Qt), sends commands |
+| `launch/portal_demo.launch.py` | robot_state_publisher + portal_demo + RViz + control window (+ joint_state_publisher_gui in `mode:=sliders`) |
+| `tools/record.py` | records one loop as MP4/MKV/WebM without a screen recorder (see Media) |
+| `../../run_portal.sh` | starter script in the workspace root |
 | `config/portal.rviz` | RobotModel, MarkerArray `Scene` (transient local) and `Live`, three saved views |
 | `media/` | screenshots and the recording |
 
 Topics: `/joint_states` (portal_x, portal_z, j1, z_joint, j2, 30 Hz), `/portal_viz/scene` (static scene,
 transient local), `/portal_viz/live` (served tray orange, plant under the camera yellow, visited plants blue,
-camera line, status text). Parameters of `portal_demo`: `animate` (false = scene only, used by the slider mode),
-`hold_station`, `hold_plant`.
+camera line, status text), `/portal_demo/command` and `/portal_demo/status` (std_msgs/String),
+`/clicked_point` (RViz Publish Point). Parameters of `portal_demo`: `animate` (false = scene only, used by the
+slider mode), `autostart`, `hold_station`, `hold_plant`. Launch arguments: `mode`, `gui`, `autostart`,
+`hold_station`, `hold_plant`, `rviz_config`.
 
 ## Robot (from the thesis, read from the URDF by the node)
 
@@ -73,12 +87,15 @@ of the range) -> lift plate top (`portal_z`) = 0.5575 / 0.8575 / 1.1575 m, so th
 top while imaging. Clearances: link 1 underside 60 mm above the plant tops, tcp sphere 72 mm; highest link
 (z_joint 99.75 mm during fold/unfold) 63 mm below the LED panels.
 
-## Demo sequence (one loop 96.8 s)
+## Demo sequence (one cycle 96.9 s at 1x)
 
 Stations: GR 1 / level 1 / tray 1, GR 2 / level 2 / tray 2, GR 3 / level 3 / tray 3 (`portal_x` 0.35, 2.60, 4.85).
-At each station: travel with `portal_x`, then lift with `portal_z` (arm folded), unfold, visit plants
-1-2-3-4-8-7-6-5-9-10-11-12-16-15-14-13-17-18-19-20 (>= 0.6 s per move, 0.3 s pause), fold; finally return
-to GR 1. Cosine ease-in/out on every segment.
+At each station: unfold, visit plants 1-2-3-4-8-7-6-5-9-10-11-12-16-15-14-13-17-18-19-20 (>= 0.6 s per move,
+0.3 s pause), fold, travel with `portal_x`, then lift or lower with `portal_z` (arm folded) to the next station;
+after station 3 back to station 1. Cosine ease-in/out on every segment. Every motion is planned from the
+current pose when it starts, so pausing, stepping and click to go can interrupt the demo at any time (a new
+plan starts when the current motion has finished). A loop (and its `LOOP n SUMMARY`) runs from the unfold at
+station 1 to the last plant of station 3 (82 s); folding and returning to station 1 start the next loop.
 
 - Transport pose: j1 = +-115 deg, j2 = +-155 deg (link 2 back over link 1), z_joint 99.75 mm; tcp at y = -0.13.
 - Fold and unfold pass through a retract pose (tcp 0.20 m in front of the j1 axis, same elbow as the plant
@@ -87,12 +104,13 @@ to GR 1. Cosine ease-in/out on every segment.
 
 ## Checks (brief, Section 8)
 
-`portal_demo` logs them while it runs and prints a `LOOP n SUMMARY` line at the end of every loop.
+`portal_demo` logs them while it runs and prints a `LOOP n SUMMARY` line at the end of every loop. Run them at
+1x: the TF check needs about 3 ticks (0.1 s) at a plant, so at high speed some pauses are too short for it.
 
 1. `colcon build` and the launch start without errors; Ctrl-C shuts down cleanly.
 2. For every plant, `tcp` is looked up in `world` via TF during the pause: horizontal error 0.000 mm for all 60
    plants (limit 2 mm); no plant out of reach (an unreachable plant would be logged and skipped).
-3. Joint limits: 0 violations. Ranges used: j1 -115 ... 107.1 deg, j2 -155 ... 152.3 deg, z_joint 52.5 ... 99.75 mm.
+3. Joint limits: 0 violations. Ranges used: j1 -115 ... 115 deg, j2 -155 ... 155 deg, z_joint 52.5 ... 99.75 mm.
 4. During portal moves the arm is folded: max tcp y = -0.130 m.
 5. Look in the Side view. In addition, a plan-view check over the whole timeline (arm, base, lift plate vs. the
    full-height posts) gave a minimum clearance of 29.6 mm for the arm and ~10 mm for the robot base passing the
@@ -102,11 +120,25 @@ to GR 1. Cosine ease-in/out on every segment.
 
 `media/portal_overview.png` (station 3, plant 10), `media/portal_front.png` (station 2, plant 9),
 `media/portal_side.png` (station 3, plant 20, camera line), 1870 x 908 px, white background;
-`media/portal_demo.mp4` (one full loop, Overview view, H.264, 25 fps, 98 s) and the same video as
+`media/portal_demo.mp4` (one loop, made with `tools/record.py`: Overview view, H.264, 25 fps, 86 s) and the same video as
 `media/portal_demo.webm` (VP8). Ubuntu's default player needs `gstreamer1.0-plugins-bad` for the MP4 (H.264);
 the WebM plays without it, VLC plays both.
-Made with `hold_station`/`hold_plant`, an RViz config showing only the 3D view (docks removed) and
-GStreamer `ximagesrc` on the RViz window.
+Screenshots: made with `hold_station`/`hold_plant`, an RViz config showing only the 3D view (panels removed)
+and GStreamer `ximagesrc` on the RViz window.
 
-Note (RViz2 Humble): a space in a TEXT_VIEW_FACING marker is drawn about four letters wide, so the status text
-uses tabs between words.
+Recording one loop without a screen recorder (starts the demo paused with only the 3D view, starts the
+capture, presses Play and stops at the end of the loop; keep the RViz window uncovered):
+
+```bash
+python3 ~/grass_sim/src/grass_portal_viz/tools/record.py                              # media/portal_demo.mp4
+python3 ~/grass_sim/src/grass_portal_viz/tools/record.py --view Front --out ~/Videos/front.webm
+python3 ~/grass_sim/src/grass_portal_viz/tools/record.py --speed 2 --seconds 30 --out ~/Videos/fast.mp4
+```
+
+With OBS instead: Sources -> Screen Capture (PipeWire) -> the RViz window (Wayland), untick "Show cursor".
+
+Notes (RViz2 Humble):
+- The RViz title sometimes shows `portal.rviz*` ("modified") a few seconds after the start, although nothing
+  was changed; it comes from the RobotModel display (it never appears with that display switched off). If
+  RViz then asks to save when you close its window, don't save. Ctrl-C in the terminal does not ask.
+- A space in a TEXT_VIEW_FACING marker is drawn about four letters wide, so the status text uses tabs.

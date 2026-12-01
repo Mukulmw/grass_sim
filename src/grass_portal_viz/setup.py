@@ -24,6 +24,7 @@ setup(
     entry_points={
         'console_scripts': [
             'portal_demo = grass_portal_viz.portal_demo:main',
+            'portal_control = grass_portal_viz.portal_control:main',
         ],
     },
 )
