@@ -112,9 +112,10 @@ station 1 to the last plant of station 3 (82 s); folding and returning to statio
    plants (limit 2 mm); no plant out of reach (an unreachable plant would be logged and skipped).
 3. Joint limits: 0 violations. Ranges used: j1 -115 ... 115 deg, j2 -155 ... 155 deg, z_joint 52.5 ... 99.75 mm.
 4. During portal moves the arm is folded: max tcp y = -0.130 m.
-5. Look in the Side view. In addition, a plan-view check over the whole timeline (arm, base, lift plate vs. the
-   full-height posts) gave a minimum clearance of 29.6 mm for the arm and ~10 mm for the robot base passing the
-   front posts during travel; links stay between plant tops and LED panels (see the clearances above).
+5. Look in the Side view. In addition, an offline plan-view check (arm, base, lift plate vs. the full-height
+   posts) gave: demo loop 29.6 mm for the arm and ~10 mm for the robot base passing the front posts during
+   travel; click to go at the four outer trays (every start pose to every plant, and the fold to another tray)
+   29.5 mm for the arm. Links stay between plant tops and LED panels (see the clearances above).
 
 ## Media
 
